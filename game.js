@@ -15,18 +15,15 @@ let language = read('lang') === 'en' ? 'en' : 'hu'
 let audioOn = read('sound') !== 'off'
 let trophies = Number(read('cups')) || 0
 let score, problems, problem, busy = false, hint = false, message = '', audio
-const random = size => Math.floor(Math.random()*size)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const wait = ms => new Promise(resolve => setTimeout(resolve,ms))
 
 const menuText = {
-  hu:['Válassz csapatot!', 'Nehézség', 'Művelet', 'Kezdőrúgás', 'Könnyű', 'Közepes', 'Nehéz', 'Vegyes', 'Csapatváltás', 'Magyarország', 'Brazília', 'Franciaország', 'Japán', 'Argentína'],
-  en:['Choose your team!', 'Difficulty', 'Operation', 'Kick off', 'Easy', 'Medium', 'Hard', 'Mixed', 'Change team', 'Hungary', 'Brazil', 'France', 'Japan', 'Argentina']
+  hu:['Válassz csapatot!', 'Nehézség', 'Műveletek', 'Kezdőrúgás', 'Könnyű', 'Közepes', 'Nehéz', 'Válassz legalább egy műveletet!', 'Csapatváltás', 'Magyarország', 'Brazília', 'Franciaország', 'Japán', 'Argentína'],
+  en:['Choose your team!', 'Difficulty', 'Operations', 'Kick off', 'Easy', 'Medium', 'Hard', 'Choose at least one operation!', 'Change team', 'Hungary', 'Brazil', 'France', 'Japan', 'Argentina']
 }
-const modes = ['+−','+','−','×','÷','+−×÷']
-const limits = [10,100,1000]
-const settings = {}
-for (const [key,count] of Object.entries({teams:teams.length,levels:3,ops:modes.length})) {
+const settings = {ops:selection(read('ops'))}
+for (const [key,count] of Object.entries({teams:teams.length,levels:3})) {
   const value = Number(read(key))
   settings[key] = Number.isInteger(value) && value>=0 && value<count ? value : 0
 }
@@ -38,7 +35,7 @@ function menu() {
   const groups = {
     teams:teams.map(([code,flag],i)=>'<i class="'+flag+'"></i>'+t[9+i]),
     levels:limits.map((limit,i)=>t[4+i]+'<small>1–'+limit+'</small>'),
-    ops:['+ −','+','−','×','÷',t[7]]
+    ops:[...operations]
   }
   for(const [key,items] of Object.entries(groups)) {
     const row = $('#'+key)
@@ -46,10 +43,13 @@ function menu() {
     items.forEach((item,i)=>{
       const button = document.createElement('button')
       button.innerHTML = item
-      button.ariaPressed = String(settings[key]===i)
+      const selected = key==='ops' ? settings.ops.includes(item) : settings[key]===i
+      button.ariaPressed = String(selected)
       button.onclick = ()=>{
-        settings[key] = i
-        save(key,i)
+        if (key==='ops') {
+          settings.ops = selected ? settings.ops.replace(item,'') : settings.ops+item
+        } else settings[key] = i
+        save(key,settings[key])
         menu()
         row.children[i].focus({preventScroll:true})
       }
@@ -57,7 +57,8 @@ function menu() {
     })
   }
   const examples = [['4 + 3','8 − 5','2 × 4','9 ÷ 3'],['34 + 28','72 − 36','7 × 8','54 ÷ 6'],['347 + 286','812 − 456','24 × 16','384 ÷ 12']]
-  $('output').textContent = examples[settings.levels].filter((_,i)=>modes[settings.ops].includes('+−×÷'[i])).join('  •  ')
+  $('output').textContent = examples[settings.levels].filter((_,i)=>settings.ops.includes(operations[i])).join('  •  ') || t[7]
+  $('#play').disabled = !settings.ops.length
 }
 function labels() {
   const t = translations[language]
@@ -108,20 +109,6 @@ function updateScore() {
     '<svg class="'+(i<score?'won':'')+'"><use href="#star"/></svg>').join('')
   $('#score').ariaLabel = score+' / 5'
 }
-function task(op,level) {
-  const pick = (min,max)=>min+random(max-min+1)
-  const limit = limits[level]
-  if (op==='×' || op==='÷') {
-    const b = pick([2,2,11][level],[5,10,25][level])
-    const factor = pick([1,2,10][level],Math.min([5,10,40][level],Math.floor(limit/b)))
-    const product = factor*b
-    return op==='×' ? {a:factor,b,op,result:product} : {a:product,b,op,result:factor}
-  }
-  const min = [1,10,100][level]
-  const total = pick(2*min,limit)
-  const b = pick(min,total-min)
-  return op==='+' ? {a:total-b,b,op,result:total} : {a:total,b,op,result:total-b}
-}
 function start() {
   $('main').classList.remove('setup')
   const home = teams[settings.teams]
@@ -132,14 +119,7 @@ function start() {
   $('#match span').textContent = name
   $('#match i:last-child').className = flag
   score = 0
-  problems = []
-  const ops = modes[settings.ops]
-  for (let i=0;i<5;i++) {
-    let q
-    do { q = task(ops[i%ops.length],settings.levels) }
-    while (problems.some(p=>p.op===q.op && p.a===q.a && p.b===q.b))
-    problems.push(q)
-  }
+  problems = round(settings.ops,settings.levels)
   updateScore()
   next()
 }

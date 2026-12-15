@@ -109,3 +109,4 @@ main.setup>:not(header,#menu),main.setup #score,main:not(.setup) #menu{display:n
  #menu h3{font-size:1em}
  #teams i{font-size:1.35em}
 }
+#menu #play:disabled{opacity:.55;cursor:default} #ops button{font-size:1.35em;line-height:1;padding:.35em}
