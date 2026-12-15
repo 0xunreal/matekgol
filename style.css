@@ -83,3 +83,29 @@ h2,p{margin:0}
  #player{height:min(26%,49vw);left:29%;bottom:12%}
  #ball{width:16vw;bottom:17%}
 }
+main.setup>:not(header,#menu),main.setup #score,main:not(.setup) #menu{display:none}
+#menu{position:absolute;top:53%;left:50%;transform:translate(-50%,-50%);flex-direction:column;width:min(94%,740px);font-size:clamp(15px,min(2.6dvh,3.8vw),22px);padding:1em;gap:.55em;max-height:80%;overflow:auto;justify-content:flex-start;background:linear-gradient(#12488e,#081c48)}
+#menu>*{flex-shrink:0}
+#menu h3{margin:0;color:#ffdd40}
+#menu>div{display:flex;width:100%;gap:.35em}
+#menu button{flex:1;background:#225398;border:2px solid #6395cd;border-radius:.65em;padding:.5em .2em;display:grid;place-items:center;gap:.2em}
+#menu button[aria-pressed=true]{background:#ffde41;color:#102552;border-color:white;box-shadow:0 3px #d88a08}
+#teams button{font-size:.77em}
+#teams i{font-size:2em}
+#menu #play{flex:none;background:linear-gradient(#41c94d,#078445);border-color:white;box-shadow:0 4px #04542e;font-size:1.3em;padding:.35em 1.6em}
+#menu output{font-size:.85em}
+#menu small{font-size:.75em}
+#problem.long{font-size:min(7dvh,8vw)}
+@media(max-width:600px){
+ #menu #teams{display:grid;grid-template-columns:repeat(6,1fr)}
+ #teams button{grid-column:span 2;font-size:.81em}
+ #teams button:nth-child(4){grid-column:2/span 2}
+ #menu{padding:.75em}
+ #menu output{font-size:3.1vw}
+}
+@media(max-height:600px){
+ #menu{top:57%;max-height:80%;gap:.3em;padding:.55em}
+ #menu button{padding:.23em}
+ #menu h3{font-size:1em}
+ #teams i{font-size:1.35em}
+}

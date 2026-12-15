@@ -1,6 +1,6 @@
 const $ = selector => document.querySelector(selector)
 const buttons = [...document.querySelectorAll('#choices button')]
-const teams = [['BRA','br'],['FRA','fr'],['JPN','jp'],['ARG','ar']]
+const teams = [['HUN','hu'],['BRA','br'],['FRA','fr'],['JPN','jp'],['ARG','ar']]
 const translations = {
   hu:['MATEK','GÓL','VILÁGKUPA','Segítség','Hang','English','Próbáld újra!','Bajnok vagy!','Következő meccs','Kupák'],
   en:['MATH','GOAL','WORLD CUP','Hint','Sound','Magyar','Try again!','Champion!','Next match','Trophies']
@@ -19,13 +19,53 @@ const random = size => Math.floor(Math.random()*size)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const wait = ms => new Promise(resolve => setTimeout(resolve,ms))
 
+const menuText = {
+  hu:['Válassz csapatot!', 'Nehézség', 'Művelet', 'Kezdőrúgás', 'Könnyű', 'Közepes', 'Nehéz', 'Vegyes', 'Csapatváltás', 'Magyarország', 'Brazília', 'Franciaország', 'Japán', 'Argentína'],
+  en:['Choose your team!', 'Difficulty', 'Operation', 'Kick off', 'Easy', 'Medium', 'Hard', 'Mixed', 'Change team', 'Hungary', 'Brazil', 'France', 'Japan', 'Argentina']
+}
+const modes = ['+−','+','−','×','÷','+−×÷']
+const limits = [10,100,1000]
+const settings = {}
+for (const [key,count] of Object.entries({teams:teams.length,levels:3,ops:modes.length})) {
+  const value = Number(read(key))
+  settings[key] = Number.isInteger(value) && value>=0 && value<count ? value : 0
+}
+function menu() {
+  const t = menuText[language]
+  document.querySelectorAll('#menu h3').forEach((el,i)=>el.textContent=t[i])
+  $('#play').textContent = t[3]+' ▶'
+  $('#match small').textContent = '↶ '+t[8]
+  const groups = {
+    teams:teams.map(([code,flag],i)=>'<i class="'+flag+'"></i>'+t[9+i]),
+    levels:limits.map((limit,i)=>t[4+i]+'<small>1–'+limit+'</small>'),
+    ops:['+ −','+','−','×','÷',t[7]]
+  }
+  for(const [key,items] of Object.entries(groups)) {
+    const row = $('#'+key)
+    row.replaceChildren()
+    items.forEach((item,i)=>{
+      const button = document.createElement('button')
+      button.innerHTML = item
+      button.ariaPressed = String(settings[key]===i)
+      button.onclick = ()=>{
+        settings[key] = i
+        save(key,i)
+        menu()
+        row.children[i].focus({preventScroll:true})
+      }
+      row.append(button)
+    })
+  }
+  const examples = [['4 + 3','8 − 5','2 × 4','9 ÷ 3'],['34 + 28','72 − 36','7 × 8','54 ÷ 6'],['347 + 286','812 − 456','24 × 16','384 ÷ 12']]
+  $('output').textContent = examples[settings.levels].filter((_,i)=>modes[settings.ops].includes('+−×÷'[i])).join('  •  ')
+}
 function labels() {
   const t = translations[language]
   document.documentElement.lang = language
   document.title = t[0]+t[1]
   $('h1 span').textContent = t[0]
   $('h1 em').textContent = t[1]
-  $('#match small').textContent = t[2]
+  menu()
   $('#hint span').textContent = t[3]
   $('#hint').ariaLabel = t[3]
   $('#sound').ariaLabel = t[4]
@@ -48,7 +88,16 @@ function showTip() {
     return
   }
   if (!hint) return
-  const {a,b,minus} = problem
+  const {a,b,op,result} = problem
+  if (op==='÷' || op==='×' || Math.max(a,result)>10) {
+    const place = b>=100 ? 100 : 10
+    const part = b>=10 ? Math.floor(b/place)*place : Math.ceil(b/2)
+    if (op==='÷') tip.textContent = b+' × ? = '+a
+    else if (op==='×') tip.textContent = a+' × '+part+' + '+a+' × '+(b-part)
+    else tip.textContent = a+' '+op+' '+part+' '+op+' '+(b-part)
+    return
+  }
+  const minus = op==='−'
   const icon = '<img src="ball.svg" alt="">'
   tip.innerHTML = minus
     ? icon.repeat(a-b) + '<img class="gone" src="ball.svg" alt="">'.repeat(b)
@@ -59,37 +108,56 @@ function updateScore() {
     '<svg class="'+(i<score?'won':'')+'"><use href="#star"/></svg>').join('')
   $('#score').ariaLabel = score+' / 5'
 }
+function task(op,level) {
+  const pick = (min,max)=>min+random(max-min+1)
+  const limit = limits[level]
+  if (op==='×' || op==='÷') {
+    const b = pick([2,2,11][level],[5,10,25][level])
+    const factor = pick([1,2,10][level],Math.min([5,10,40][level],Math.floor(limit/b)))
+    const product = factor*b
+    return op==='×' ? {a:factor,b,op,result:product} : {a:product,b,op,result:factor}
+  }
+  const min = [1,10,100][level]
+  const total = pick(2*min,limit)
+  const b = pick(min,total-min)
+  return op==='+' ? {a:total-b,b,op,result:total} : {a:total,b,op,result:total-b}
+}
 function start() {
-  const [name,flag] = teams[trophies%teams.length]
+  $('main').classList.remove('setup')
+  const home = teams[settings.teams]
+  $('#match strong').textContent = home[0]
+  $('#match i').className = home[1]
+  const opponents = teams.filter(team=>team!==home)
+  const [name,flag] = opponents[trophies%opponents.length]
   $('#match span').textContent = name
   $('#match i:last-child').className = flag
   score = 0
   problems = []
+  const ops = modes[settings.ops]
   for (let i=0;i<5;i++) {
-    const minus = i%2===1
-    let a,b
-    do {
-      const total = 2+random(i===0?5:9)
-      b = 1+random(total-1)
-      a = minus ? total : total-b
-    } while (problems.some(p=>p.minus===minus && p.a===a && p.b===b))
-    problems.push({a,b,minus,result:minus?a-b:a+b})
+    let q
+    do { q = task(ops[i%ops.length],settings.levels) }
+    while (problems.some(p=>p.op===q.op && p.a===q.a && p.b===q.b))
+    problems.push(q)
   }
   updateScore()
   next()
 }
 function next() {
   problem = problems[score]
-  const {a,b,minus,result} = problem
-  $('#problem').innerHTML = a+' '+(minus?'−':'+')+' '+b+' = <span>?</span>'
+  const {a,b,op,result} = problem
+  $('#problem').innerHTML = a+' '+op+' '+b+' = <span>?</span>'
+  $('#problem').classList.toggle('long',settings.levels===2)
   const choices = new Set([result])
   while (choices.size<3) {
-    const n = result+random(7)-3
-    if (n>=0 && n<=10) choices.add(n)
+    const step = [1,10,100][random(1+settings.levels)]
+    const n = result+(random(7)-3)*step
+    if (n>=0 && n<=limits[settings.levels]) choices.add(n)
   }
   const numbers = [...choices]
   for (const button of buttons) {
     button.textContent = numbers.splice(random(numbers.length),1)[0]
+    button.style.fontSize = button.textContent.length>=3 ? 'min(4.5dvh,5.6vw)' : ''
     button.className = ''
     button.disabled = false
   }
@@ -177,5 +245,12 @@ $('#hint').onclick=()=>{
 }
 $('#again').onclick=()=>$('dialog').close()
 $('dialog').onclose=start
+$('#play').onclick=start
+$('#match').onclick=()=>{
+  if (!busy) {
+    hint = false
+    showTip()
+    $('main').classList.add('setup')
+  }
+}
 labels()
-start()
